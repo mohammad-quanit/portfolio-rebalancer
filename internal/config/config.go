@@ -37,11 +37,7 @@ func Load(path string) (Config, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
 	}
-	// TODO: remove this temp code
-	if cfg.Local {
-		cfg.Elasticsearch.URL = "http://localhost:9200"
-		cfg.Kafka.Broker = "localhost:9092"
-	}
+
 	if cfg.Elasticsearch.URL == "" {
 		return Config{}, fmt.Errorf("elasticsearch.url is required")
 	}

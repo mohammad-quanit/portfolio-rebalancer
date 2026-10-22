@@ -79,7 +79,7 @@ func PublishMessage(ctx context.Context, key string, payload []byte) error {
 	return writer.WriteMessages(ctx, msg)
 }
 
-// ConsumeMessage starts a background consumer worker with consumer group support
+// ConsumeMessage starts a background consumer worker
 func ConsumeMessage(ctx context.Context, handler func(key string, payload []byte) error) error {
 	if kafkaCfg.Broker == "" || kafkaCfg.Topic == "" {
 		log.Println("Kafka consumer config not set; skipping consumer start.")
@@ -87,18 +87,18 @@ func ConsumeMessage(ctx context.Context, handler func(key string, payload []byte
 	}
 
 	reader := kafka.NewReader(kafka.ReaderConfig{
-		Brokers:        []string{kafkaCfg.Broker},
-		Topic:          kafkaCfg.Topic,
-		GroupID:        "portfolio-rebalancer-group",
-		MinBytes:       10e3, // 10KB
-		MaxBytes:       10e6, // 10MB
-		CommitInterval: 1 * time.Second,
-		StartOffset:    kafka.FirstOffset,
+		Brokers:   []string{kafkaCfg.Broker},
+		Topic:     kafkaCfg.Topic,
+		Partition: 0,
+		MinBytes:  10e3, // 10KB
+		MaxBytes:  10e6, // 10MB
 	})
+
+	reader.SetOffset(kafka.FirstOffset)
 
 	go func() {
 		defer reader.Close()
-		log.Printf("Kafka consumer started listening on topic %q [group: portfolio-rebalancer-group]\n", kafkaCfg.Topic)
+		log.Printf("Kafka consumer started listening on topic %q (partition: 0)\n", kafkaCfg.Topic)
 
 		for {
 			select {
@@ -108,12 +108,12 @@ func ConsumeMessage(ctx context.Context, handler func(key string, payload []byte
 			default:
 			}
 
-			msg, err := reader.FetchMessage(ctx)
+			msg, err := reader.ReadMessage(ctx)
 			if err != nil {
 				if ctx.Err() != nil {
 					return
 				}
-				log.Printf("Kafka fetch error: %v\n", err)
+				log.Printf("Kafka read error: %v\n", err)
 				time.Sleep(1 * time.Second)
 				continue
 			}
@@ -121,11 +121,6 @@ func ConsumeMessage(ctx context.Context, handler func(key string, payload []byte
 			// Process the message via handler
 			if err := handler(string(msg.Key), msg.Value); err != nil {
 				log.Printf("Error processing Kafka message (key=%s): %v\n", string(msg.Key), err)
-			} else {
-				// Commit offset only upon successful processing
-				if err := reader.CommitMessages(ctx, msg); err != nil {
-					log.Printf("Failed to commit Kafka offset: %v\n", err)
-				}
 			}
 		}
 	}()

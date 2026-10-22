@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"encoding/json"
-	"log"
 	"net/http"
 	"portfolio-rebalancer/internal/models"
 	"portfolio-rebalancer/internal/storage"
@@ -28,7 +27,6 @@ func HandlePortfolio(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// TODO: Add Logic here
-	log.Println("HandlePortfolio==", p)
 	if err := storage.SavePortfolio(r.Context(), p); err != nil {
 		http.Error(w, "Failed to save portfolio", http.StatusInternalServerError)
 		return
