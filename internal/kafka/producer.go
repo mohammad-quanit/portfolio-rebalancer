@@ -13,6 +13,7 @@ import (
 
 var (
 	writer   *kafka.Writer
+	reader   *kafka.Reader
 	kafkaCfg config.Kafka
 )
 
@@ -86,7 +87,7 @@ func ConsumeMessage(ctx context.Context, handler func(key string, payload []byte
 		return nil
 	}
 
-	reader := kafka.NewReader(kafka.ReaderConfig{
+	reader = kafka.NewReader(kafka.ReaderConfig{
 		Brokers:   []string{kafkaCfg.Broker},
 		Topic:     kafkaCfg.Topic,
 		Partition: 0,
@@ -125,5 +126,27 @@ func ConsumeMessage(ctx context.Context, handler func(key string, payload []byte
 		}
 	}()
 
+	return nil
+}
+
+// Close gracefully flushes and terminates Kafka writer and reader connections.
+func Close() error {
+	var errs []error
+
+	if writer != nil {
+		if err := writer.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("closing writer: %w", err))
+		}
+	}
+
+	if reader != nil {
+		if err := reader.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("closing reader: %w", err))
+		}
+	}
+
+	if len(errs) > 0 {
+		return fmt.Errorf("kafka close errors: %v", errs)
+	}
 	return nil
 }
