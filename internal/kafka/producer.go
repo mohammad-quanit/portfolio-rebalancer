@@ -4,26 +4,25 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os"
 	"time"
+
+	"portfolio-rebalancer/internal/config"
 
 	"github.com/segmentio/kafka-go"
 )
 
-var writer *kafka.Writer
+var (
+	writer   *kafka.Writer
+	kafkaCfg config.Kafka
+)
 
 // InitKafka initializes kafka connection
-func InitKafka() error {
-	kafkaBroker := os.Getenv("KAFKA_BROKER")
-	topic := os.Getenv("KAFKA_TOPIC")
-
-	if kafkaBroker == "" || topic == "" {
-		return nil // skip if env not set
-	}
+func InitKafka(cfg config.Kafka) error {
+	kafkaCfg = cfg
 
 	writer = &kafka.Writer{
-		Addr:     kafka.TCP(kafkaBroker),
-		Topic:    topic,
+		Addr:     kafka.TCP(cfg.Broker),
+		Topic:    cfg.Topic,
 		Balancer: &kafka.LeastBytes{},
 	}
 
@@ -57,17 +56,14 @@ func PublishMessage(ctx context.Context, payload []byte) error {
 }
 
 func ConsumeMessage(ctx context.Context, handler func(kafka.Message)) error {
-	kafkaBroker := os.Getenv("KAFKA_BROKER")
-	topic := os.Getenv("KAFKA_TOPIC")
-
-	if kafkaBroker == "" || topic == "" {
+	if kafkaCfg.Broker == "" || kafkaCfg.Topic == "" {
 		log.Println("Kafka consumer config not set; skipping consumer start.")
 		return nil
 	}
 
 	reader := kafka.NewReader(kafka.ReaderConfig{
-		Brokers:   []string{kafkaBroker},
-		Topic:     topic,
+		Brokers:   []string{kafkaCfg.Broker},
+		Topic:     kafkaCfg.Topic,
 		Partition: 0,
 		MinBytes:  10e3, // 10KB
 		MaxBytes:  10e6, // 10MB

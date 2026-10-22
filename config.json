@@ -1,0 +1,9 @@
+{
+  "elasticsearch": {
+    "url": "http://elasticsearch:9200"
+  },
+  "kafka": {
+    "broker": "kafka:9092",
+    "topic": "rebalance"
+  }
+}

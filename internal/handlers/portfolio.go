@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"portfolio-rebalancer/internal/models"
+	"portfolio-rebalancer/internal/storage"
 )
 
 // HandlePortfolio handles new portfolio creation requests (feel free to update the request parameter/model)
@@ -28,6 +29,8 @@ func HandlePortfolio(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// TODO: Add Logic here
+	log.Println("HandlePortfolio==", p)
+	storage.SavePortfolio(r.Context(), p)
 
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(p)

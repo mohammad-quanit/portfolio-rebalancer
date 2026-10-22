@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"os"
 	"time"
 
+	"portfolio-rebalancer/internal/config"
 	"portfolio-rebalancer/internal/models"
 
 	"github.com/elastic/go-elasticsearch/v8"
@@ -17,11 +17,9 @@ import (
 var esClient *elasticsearch.Client
 
 // InitElastic initializes elasticsearch connection with retry logic
-func InitElastic() error {
+func InitElastic(esCfg config.Elasticsearch) error {
 	cfg := elasticsearch.Config{
-		Addresses: []string{
-			os.Getenv("ELASTICSEARCH_URL"),
-		},
+		Addresses: []string{esCfg.URL},
 	}
 
 	var client *elasticsearch.Client
