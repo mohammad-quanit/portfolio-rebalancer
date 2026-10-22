@@ -1,4 +1,5 @@
 {
+  "local": false,
   "elasticsearch": {
     "url": "http://elasticsearch:9200"
   },
