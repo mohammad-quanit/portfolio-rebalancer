@@ -4,6 +4,7 @@
   },
   "kafka": {
     "broker": "kafka:9092",
-    "topic": "rebalance"
+    "topic": "rebalance",
+    "dlq_topic": "rebalance-dlq"
   }
 }

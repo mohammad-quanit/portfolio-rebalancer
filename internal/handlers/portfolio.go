@@ -26,7 +26,11 @@ func HandlePortfolio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// TODO: Add Logic here
+	if err := p.Validate(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
 	if err := storage.SavePortfolio(r.Context(), p); err != nil {
 		http.Error(w, "Failed to save portfolio", http.StatusInternalServerError)
 		return

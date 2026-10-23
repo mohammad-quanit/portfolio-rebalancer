@@ -2,24 +2,51 @@ package kafka
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"time"
 
 	"portfolio-rebalancer/internal/config"
+	"portfolio-rebalancer/internal/models"
 
 	"github.com/segmentio/kafka-go"
 )
 
 var (
-	writer   *kafka.Writer
-	reader   *kafka.Reader
-	kafkaCfg config.Kafka
+	writer    *kafka.Writer
+	reader    *kafka.Reader
+	kafkaCfg  config.Kafka
+	dlqWriter *kafka.Writer
 )
+
+// InitDLQWriter initializes DLQ writer using kafka
+func InitDLQWriter(cfg config.Kafka) error {
+	dlqTopic := cfg.DLQTopic
+	if dlqTopic == "" {
+		dlqTopic = cfg.Topic + "-dlq"
+	}
+
+	dlqWriter = &kafka.Writer{
+		Addr:                   kafka.TCP(cfg.Broker),
+		Topic:                  dlqTopic,
+		Balancer:               &kafka.Hash{},
+		AllowAutoTopicCreation: true,
+		WriteTimeout:           10 * time.Second,
+		ReadTimeout:            10 * time.Second,
+		MaxAttempts:            3,
+	}
+
+	return nil
+}
 
 // InitKafka initializes kafka connection and verifies broker connectivity
 func InitKafka(cfg config.Kafka) error {
 	kafkaCfg = cfg
+
+	if err := InitDLQWriter(kafkaCfg); err != nil {
+		return err
+	}
 
 	writer = &kafka.Writer{
 		Addr:                   kafka.TCP(cfg.Broker),
@@ -80,55 +107,6 @@ func PublishMessage(ctx context.Context, key string, payload []byte) error {
 	return writer.WriteMessages(ctx, msg)
 }
 
-// ConsumeMessage starts a background consumer worker
-func ConsumeMessage(ctx context.Context, handler func(key string, payload []byte) error) error {
-	if kafkaCfg.Broker == "" || kafkaCfg.Topic == "" {
-		log.Println("Kafka consumer config not set; skipping consumer start.")
-		return nil
-	}
-
-	reader = kafka.NewReader(kafka.ReaderConfig{
-		Brokers:   []string{kafkaCfg.Broker},
-		Topic:     kafkaCfg.Topic,
-		Partition: 0,
-		MinBytes:  10e3, // 10KB
-		MaxBytes:  10e6, // 10MB
-	})
-
-	reader.SetOffset(kafka.FirstOffset)
-
-	go func() {
-		defer reader.Close()
-		log.Printf("Kafka consumer started listening on topic %q (partition: 0)\n", kafkaCfg.Topic)
-
-		for {
-			select {
-			case <-ctx.Done():
-				log.Println("Kafka consumer context canceled, shutting down...")
-				return
-			default:
-			}
-
-			msg, err := reader.ReadMessage(ctx)
-			if err != nil {
-				if ctx.Err() != nil {
-					return
-				}
-				log.Printf("Kafka read error: %v\n", err)
-				time.Sleep(1 * time.Second)
-				continue
-			}
-
-			// Process the message via handler
-			if err := handler(string(msg.Key), msg.Value); err != nil {
-				log.Printf("Error processing Kafka message (key=%s): %v\n", string(msg.Key), err)
-			}
-		}
-	}()
-
-	return nil
-}
-
 // Close gracefully flushes and terminates Kafka writer and reader connections.
 func Close() error {
 	var errs []error
@@ -145,8 +123,38 @@ func Close() error {
 		}
 	}
 
+	if dlqWriter != nil {
+		if err := dlqWriter.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("closing dlq writer: %w", err))
+		}
+	}
 	if len(errs) > 0 {
 		return fmt.Errorf("kafka close errors: %v", errs)
 	}
 	return nil
+}
+
+// PublishDLQ sends failed messages to the DLQ topic.
+func PublishDLQ(ctx context.Context, key string, rawPayload []byte, reason error, attempts int) error {
+	if dlqWriter == nil {
+		return fmt.Errorf("dlq writer not initialized")
+	}
+
+	dlqMsg := models.DLQMessage{
+		OriginalKey:   key,
+		Payload:       string(rawPayload),
+		ErrorReason:   reason.Error(),
+		RetryAttempts: attempts,
+		FailedAt:      time.Now(),
+	}
+
+	bytes, err := json.Marshal(dlqMsg)
+	if err != nil {
+		return err
+	}
+
+	return dlqWriter.WriteMessages(ctx, kafka.Message{
+		Key:   []byte(key),
+		Value: bytes,
+	})
 }

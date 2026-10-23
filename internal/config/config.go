@@ -19,8 +19,9 @@ type Elasticsearch struct {
 }
 
 type Kafka struct {
-	Broker string `json:"broker"`
-	Topic  string `json:"topic"`
+	Broker   string `json:"broker"`
+	Topic    string `json:"topic"`
+	DLQTopic string `json:"dlq_topic"`
 }
 
 func Load(path string) (Config, error) {

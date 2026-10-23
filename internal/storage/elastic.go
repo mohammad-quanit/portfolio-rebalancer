@@ -92,12 +92,15 @@ func GetPortfolio(ctx context.Context, userID string) (*models.Portfolio, error)
 // Each transaction gets an auto-generated document ID so multiple transactions per
 // user are stored independently.
 func SaveTransaction(ctx context.Context, txn models.RebalanceTransaction) error {
+	// <userID>_<asset>_<action>_<timestamp_in_seconds>: deterministic Document ID to avoid collisions
+	docID := fmt.Sprintf("%s_%s_%s_%d", txn.UserID, txn.Asset, txn.Action, txn.Timestamp.Unix())
+
 	body, err := json.Marshal(txn)
 	if err != nil {
 		return err
 	}
+	res, err := esClient.Index("transactions", bytes.NewReader(body), esClient.Index.WithDocumentID(docID))
 
-	res, err := esClient.Index("transactions", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
